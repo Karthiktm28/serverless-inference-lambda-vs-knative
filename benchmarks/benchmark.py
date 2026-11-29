@@ -25,7 +25,7 @@ def wait_for_scale_to_zero(timeout=180):
         out = subprocess.run(
             ["kubectl", "get", "pods", "-l",
              "serving.knative.dev/service=inference-api", "--no-headers"],
-            capture_output=True, text=True,
+            check=False, capture_output=True, text=True,
         ).stdout.strip()
         if not out:
             return True

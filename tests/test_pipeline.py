@@ -1,5 +1,6 @@
 import pytest
-from app.pipeline import preprocess, infer, postprocess, run_pipeline
+
+from app.pipeline import infer, postprocess, preprocess, run_pipeline
 
 
 def test_preprocess_cleans_text():
