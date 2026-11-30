@@ -226,3 +226,16 @@ __marimo__/
 *.tfstate
 *.tfstate.*
 terraform/build/
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+
+# Lambda build output
+*.zip
+build/
+
+# Scratch benchmark runs (monitoring traffic)
+benchmarks/monitoring_run.csv
