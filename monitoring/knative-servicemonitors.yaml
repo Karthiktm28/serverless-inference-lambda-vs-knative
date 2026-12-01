@@ -1,0 +1,14 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: knative-control-plane
+  namespace: knative-serving
+spec:
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [activator, autoscaler, controller]
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics

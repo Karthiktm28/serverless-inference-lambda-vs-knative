@@ -1,0 +1,5 @@
+data:
+  metrics-protocol: prometheus
+  metrics-endpoint: ":9090"
+  request-metrics-protocol: prometheus
+  request-metrics-endpoint: ":9091"
