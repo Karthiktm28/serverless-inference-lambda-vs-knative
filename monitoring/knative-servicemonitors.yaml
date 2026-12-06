@@ -12,3 +12,16 @@ spec:
   podMetricsEndpoints:
     - port: metrics
       path: /metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: knative-queue-proxy
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      serving.knative.dev/service: inference-api
+  podMetricsEndpoints:
+    - port: http-usermetric
+      path: /metrics
