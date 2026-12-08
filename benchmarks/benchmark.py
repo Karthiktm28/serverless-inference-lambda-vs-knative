@@ -1,68 +1,87 @@
 import argparse
 import csv
-import subprocess
-import time
-from datetime import datetime
+from collections import defaultdict
 
-import requests
-
-URL = "http://127.0.0.1/predict"
-HOST = "inference-api.default.127.0.0.1.sslip.io"
-PAYLOAD = {"text": "this is a great product"}
+import matplotlib.pyplot as plt
 
 
-def call():
-    start = time.perf_counter()
-    r = requests.post(URL, json=PAYLOAD, headers={"Host": HOST}, timeout=60)
-    ms = (time.perf_counter() - start) * 1000
-    return r.status_code, ms
+def percentile(data, p):
+    data = sorted(data)
+    k = (len(data) - 1) * p / 100
+    lo, hi = int(k), min(int(k) + 1, len(data) - 1)
+    return data[lo] + (data[hi] - data[lo]) * (k - lo)
 
 
-def wait_for_scale_to_zero(timeout=180):
-    """Poll until no inference-api pods are running."""
-    end = time.time() + timeout
-    while time.time() < end:
-        out = subprocess.run(
-            ["kubectl", "get", "pods", "-l",
-             "serving.knative.dev/service=inference-api", "--no-headers"],
-            check=False, capture_output=True, text=True,
-        ).stdout.strip()
-        if not out:
-            return True
-        time.sleep(5)
-    return False
+def load(path):
+    groups = defaultdict(list)
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            if row["status"] == "200":
+                groups[row["type"]].append(float(row["latency_ms"]))
+    return {
+        kind: {"n": len(values), "p50": percentile(values, 50), "p95": percentile(values, 95)}
+        for kind, values in groups.items()
+    }
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--cold-runs", type=int, default=10)
-    p.add_argument("--warm-runs", type=int, default=100)
-    p.add_argument("--out", default="benchmarks/knative_results.csv")
-    args = p.parse_args()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--knative", default="benchmarks/knative_results.csv")
+    ap.add_argument("--lambda-csv", default="benchmarks/lambda_results.csv")
+    ap.add_argument("--chart", default="benchmarks/comparison_chart.png")
+    args = ap.parse_args()
 
-    rows = []
+    data = {
+        "Knative": load(args.knative),
+        "Lambda": load(args.lambda_csv),
+    }
 
-    for i in range(args.cold_runs):
-        print(f"Cold run {i + 1}/{args.cold_runs}: waiting for scale-to-zero...")
-        if not wait_for_scale_to_zero():
-            print("  Pod did not scale to zero in time, skipping.")
-            continue
-        status, ms = call()
-        print(f"  status={status} latency={ms:.0f} ms")
-        rows.append(["knative", "cold", i + 1, status, round(ms, 2)])
+    print(f"{'platform':<8} {'cold n':>6} {'cold p50':>9} {'warm n':>6} {'warm p50':>9} {'penalty':>9}")
+    penalties = []
+    for name, stats in data.items():
+        penalty = stats["cold"]["p50"] - stats["warm"]["p50"]
+        penalties.append(penalty)
+        print(
+            f"{name:<8} {stats['cold']['n']:>6} {stats['cold']['p50']:>9.1f} "
+            f"{stats['warm']['n']:>6} {stats['warm']['p50']:>9.1f} {penalty:>9.1f}"
+        )
 
-    print("Warming up...")
-    call()
-    for i in range(args.warm_runs):
-        status, ms = call()
-        rows.append(["knative", "warm", i + 1, status, round(ms, 2)])
-    print(f"Done {args.warm_runs} warm requests.")
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.8))
 
-    with open(args.out, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["platform", "type", "run", "status", "latency_ms"])
-        w.writerows(rows)
-    print(f"Saved to {args.out} at {datetime.now():%H:%M:%S}")
+    categories = ["cold p50", "cold p95", "warm p50", "warm p95"]
+    width = 0.38
+    for i, (name, stats) in enumerate(data.items()):
+        values = [
+            stats["cold"]["p50"],
+            stats["cold"]["p95"],
+            stats["warm"]["p50"],
+            stats["warm"]["p95"],
+        ]
+        positions = [x + (i - 0.5) * width for x in range(len(categories))]
+        bars = ax1.bar(positions, values, width, label=name)
+        ax1.bar_label(bars, fmt="%.0f", fontsize=8)
+    ax1.set_xticks(range(len(categories)))
+    ax1.set_xticklabels(categories)
+    ax1.set_ylabel("Latency (ms)")
+    ax1.set_title("Latency by platform")
+    ax1.legend()
+
+    bars = ax2.bar(list(data.keys()), penalties, color=["tab:blue", "tab:orange"])
+    ax2.bar_label(bars, fmt="%.0f")
+    ax2.set_ylabel("Cold p50 minus warm p50 (ms)")
+    ax2.set_title("Cold-start penalty")
+
+    fig.text(
+        0.5,
+        0.01,
+        "Knative: Minikube on a laptop, local tunnel. Lambda: over the internet via API Gateway. "
+        "Compare the penalty, not the raw latency.",
+        ha="center",
+        fontsize=8,
+    )
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(args.chart, dpi=150)
+    print(f"Chart saved to {args.chart}")
 
 
 if __name__ == "__main__":
