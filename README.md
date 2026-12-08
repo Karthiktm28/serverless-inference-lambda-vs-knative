@@ -1,9 +1,6 @@
 # serverless-inference-lambda-vs-knative
 
 ![CI](https://github.com/Karthiktm28/serverless-inference-lambda-vs-knative/actions/workflows/ci.yml/badge.svg)
-# serverless-inference-lambda-vs-knative
-
-![CI](https://github.com/Karthiktm28/serverless-inference-lambda-vs-knative/actions/workflows/ci.yml/badge.svg)
 
 A small, hands-on comparison of the same 3-stage AI inference pipeline (preprocess → inference → postprocess) deployed two ways:
 
